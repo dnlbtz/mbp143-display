@@ -1,0 +1,11 @@
+post_install() {
+  echo "mbp143-display: restart the computer to use the new graphics driver"
+}
+
+post_upgrade() {
+  post_install
+}
+
+post_remove() {
+  echo "mbp143-display: restart the computer to go back to the kernel's own graphics driver"
+}

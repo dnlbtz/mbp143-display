@@ -1,0 +1,43 @@
+#!/bin/bash
+# vendorKernel <version> -- copy a mainline kernel's drivers/gpu/drm/i915,
+# drivers/platform/x86/intel_ips.h and include/drm/intel into
+# packaging/dkms/kernel/<x.y.z>, so that the DKMS build (dkmsPrepare) needs
+# no network on distributions without a kernel source package.
+#
+#   packaging/dkms/vendorKernel 7.3.6
+#
+# The headers packages carry no i915 sources, and pacman's DKMS hook runs
+# without network. A set is kept for every point release where the driver
+# changes; dkmsPrepare takes the newest set of the kernel's series that is
+# not newer than the kernel, and refuses a kernel whose include/drm/intel
+# differs from the set's.
+
+set -eu
+version=${1:?usage: vendorKernel <x.y or x.y.z>}
+cd "$(dirname "$0")"
+
+case $version in
+  *.*.0) tag=v${version%.0} ;;
+  *.*.*) tag=v$version ;;
+  *.*)   tag=v$version; version=$version.0 ;;
+  *)     echo "vendorKernel: not a version: $version" >&2; exit 1 ;;
+esac
+
+series=${version%.*}
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+git clone -q --depth 1 --no-checkout --branch "$tag" \
+  https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "$tmp/linux"
+git -C "$tmp/linux" sparse-checkout set --no-cone /drivers/gpu/drm/i915/ \
+  /drivers/platform/x86/intel_ips.h /include/drm/intel/
+git -C "$tmp/linux" checkout -q "$tag"
+
+out=kernel/$version
+rm -rf "$out"
+mkdir -p "$out/drivers/gpu/drm" "$out/drivers/platform/x86" "$out/include/drm"
+cp -r "$tmp/linux/drivers/gpu/drm/i915" "$out/drivers/gpu/drm/"
+cp "$tmp/linux/drivers/platform/x86/intel_ips.h" "$out/drivers/platform/x86/"
+cp -r "$tmp/linux/include/drm/intel" "$out/include/drm/"
+if ! (cd "$out" && patch -s -p1 --dry-run < ../../../../patches/$series.patch); then
+  echo "vendorKernel: patches/$series.patch does not apply to $tag; kept anyway" >&2
+fi
+echo "vendorKernel: $out from $tag, $(find "$out" -type f | wc -l) files"

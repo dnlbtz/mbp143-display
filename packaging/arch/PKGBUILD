@@ -1,0 +1,49 @@
+# Maintainer: Daniel Betz <dnlbtz@gmail.com>
+#
+# The i915 module with panel self refresh (PSR) on Apple's eDP panel, on
+# by default on the MacBookPro14,3, as a DKMS package whose build needs no
+# network: the kernel's drivers/gpu/drm/i915 comes vendored
+# (packaging/dkms/kernel/<x.y.z>, vendorKernel). Builds from the tree this
+# file sits in: `makepkg -f` here. pacman's mkinitcpio hook rebuilds the
+# initramfs after DKMS, also on removal. i915 drives the screen and cannot
+# be reloaded while it does, so the new module takes effect at the next
+# boot.
+
+pkgname=mbp143-display-dkms
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Intel graphics driver with panel self refresh on the MacBookPro14,3 panel, about 0.4 W (DKMS)'
+arch=('any')
+url='https://github.com/dnlbtz/mbp143-display'
+license=('GPL-2.0-only' 'MIT')
+depends=('dkms' 'patch')
+install=mbp143-display-dkms.install
+source=()
+sha256sums=()
+
+_tree="$startdir/../.."
+
+check() {
+  # every kept set of kernel files must take its series' patch
+  cd "$_tree"
+  local s series
+  for s in packaging/dkms/kernel/*/; do
+    series=$(basename "$s"); series=${series%.*}
+    [ -d "$s/include/drm/intel" ] || { echo "missing $s/include/drm/intel"; return 1; }
+    [ -f "$s/drivers/platform/x86/intel_ips.h" ] || { echo "missing $s/drivers/platform/x86/intel_ips.h"; return 1; }
+    [ -f "patches/$series.patch" ] || { echo "no patches/$series.patch for $s"; return 1; }
+    (cd "$s" && patch -s -p1 --dry-run < "$_tree/patches/$series.patch") || { echo "patches/$series.patch does not apply to $s"; return 1; }
+  done
+}
+
+package() {
+  cd "$_tree"
+  # DKMS name and version as in the Ubuntu package: mbp143-display/<pkgver>
+  local ver=$pkgver
+  local dest=$pkgdir/usr/src/mbp143-display-$ver
+  sed "s/^PACKAGE_VERSION=.*/PACKAGE_VERSION=\"$ver\"/" dkms.conf | install -Dm644 /dev/stdin "$dest/dkms.conf"
+  install -Dm755 -t "$dest/packaging/dkms" packaging/dkms/dkmsPrepare
+  install -Dm644 -t "$dest/patches" patches/*.patch
+  install -Dm644 LICENSE "$dest/LICENSE"
+  find packaging/dkms/kernel -type f -exec install -Dm644 {} "$dest/{}" \;
+}

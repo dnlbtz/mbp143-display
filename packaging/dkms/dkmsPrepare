@@ -1,0 +1,88 @@
+#!/bin/bash
+# dkmsPrepare <kernelver> -- DKMS PRE_BUILD: put the kernel's own
+# drivers/gpu/drm/i915 (and the one header outside it that i915 includes
+# by a relative path, drivers/platform/x86/intel_ips.h) into src/, apply
+# the patch for the kernel's series (patches/<x.y>.patch), and point
+# i915's trace headers at their own directory, so that the module builds
+# against the kernel's headers package alone. Needs no network.
+#
+# Where the kernel's files come from:
+# - Ubuntu and its derivatives: the distribution's linux-source package
+#   (/usr/src/linux-source-<x.y.z>/linux-source-<x.y.z>.tar.bz2), because
+#   Ubuntu's kernels carry changes to the driver under their own version
+#   numbers.
+# - everything else: the mainline files kept in packaging/dkms/kernel/<x.y.z>
+#   (vendorKernel), the newest set of the kernel's series that is not newer
+#   than the kernel. A kernel whose include/drm/intel differs from the set's
+#   is refused: the sound driver and intel-gtt use i915 through those
+#   headers.
+#
+# Refuses a kernel series without a patch: the driver changes between series.
+
+set -eu
+kver=${1:?usage: dkmsPrepare <kernelver>}
+cd "$(dirname "$0")/../.."
+vendored=packaging/dkms/kernel
+i915=drivers/gpu/drm/i915
+ips=drivers/platform/x86/intel_ips.h
+
+# 7.3.6-1-cachyos -> 7.3.6, 7.0.0-44-generic -> 7.0.0, 7.4-rc1 -> 7.4.0
+ver=$(echo "$kver" | sed -E 's/^([0-9]+\.[0-9]+)(\.[0-9]+)?.*/\1\2/')
+case $ver in *.*.*) ;; *) ver=$ver.0 ;; esac
+series=${ver%.*}
+patchfile=patches/$series.patch
+if [ ! -f "$patchfile" ]; then
+  echo "dkmsPrepare: no patch for kernel $series (have: $(ls patches | tr '\n' ' '))" >&2
+  exit 1
+fi
+
+isUbuntu() {
+  [ -r /etc/os-release ] || return 1
+  . /etc/os-release
+  [ "${ID:-}" = ubuntu ] || case " ${ID_LIKE:-} " in *" ubuntu "*) true ;; *) false ;; esac
+}
+
+rm -rf src
+mkdir -p src
+
+if isUbuntu; then
+  tarball=/usr/src/linux-source-$ver/linux-source-$ver.tar.bz2
+  [ -f "$tarball" ] || tarball=/usr/src/linux-source-$ver.tar.bz2
+  if [ ! -f "$tarball" ]; then
+    echo "dkmsPrepare: Ubuntu kernel $kver needs its source: sudo apt install linux-source-$ver" >&2
+    exit 1
+  fi
+  tar -xjf "$tarball" -C src --strip-components=1 "linux-source-$ver/$i915" "linux-source-$ver/$ips"
+  from=$tarball
+else
+  pick=
+  for d in $(ls "$vendored" | grep -E "^${series/./\\.}\.[0-9]+$" | sort -V); do
+    [ "$(printf '%s\n%s\n' "$d" "$ver" | sort -V | head -1)" = "$d" ] && pick=$d
+  done
+  if [ -z "$pick" ]; then
+    echo "dkmsPrepare: no kept kernel files for $ver (have: $(ls $vendored | tr '\n' ' '))" >&2
+    exit 1
+  fi
+  own=/lib/modules/$kver/build/include/drm/intel
+  if ! diff -rq "$vendored/$pick/include/drm/intel" "$own" >/dev/null; then
+    echo "dkmsPrepare: $own differs from the one of $pick, so the kept files may not fit kernel $kver" >&2
+    exit 1
+  fi
+  mkdir -p "src/${i915%/*}" "src/${ips%/*}"
+  cp -r "$vendored/$pick/$i915" "src/$i915"
+  cp "$vendored/$pick/$ips" "src/$ips"
+  from=$vendored/$pick
+fi
+
+(cd src && patch -s -p1 < "../$patchfile")
+
+# The trace headers name their directory relative to the kernel tree
+# (../../drivers/gpu/drm/i915), which a headers package does not have;
+# i915's Makefile puts its own directory on the include path, so the
+# paths relative to it work in and out of the tree.
+for f in i915_trace.h intel_uncore_trace.h display/intel_display_trace.h gvt/trace.h; do
+  [ -f "src/$i915/$f" ] || continue
+  sed -i -E 's#^(\#define TRACE_INCLUDE_PATH) \.\./\.\./drivers/gpu/drm/i915/?(.*)$#\1 \2#' "src/$i915/$f"
+  sed -i -E 's#^(\#define TRACE_INCLUDE_PATH) $#\1 .#' "src/$i915/$f"
+done
+echo "dkmsPrepare: src/$i915 ready for $kver from $from and $patchfile"
