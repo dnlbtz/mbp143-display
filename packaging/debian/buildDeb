@@ -21,7 +21,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 out=$(realpath "${1:-packaging/debian}")
 
-ver=1.0.0    # the same as pkgver in packaging/arch/PKGBUILD
+ver=1.0.1    # the same as pkgver in packaging/arch/PKGBUILD
 name=mbp143-display
 pkg=mbp143-display-dkms
 

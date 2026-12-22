@@ -10,7 +10,7 @@
 # boot.
 
 pkgname=mbp143-display-dkms
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc='Intel graphics driver with panel self refresh on the MacBookPro14,3 panel, about 0.4 W (DKMS)'
 arch=('any')
