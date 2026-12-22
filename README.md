@@ -84,7 +84,7 @@ off as before.
 
 ## Check that it works
 
-    $ cat /sys/module/i915/parameters/apple_psr
+    $ sudo cat /sys/module/i915/parameters/apple_psr
     -1
     $ journalctl -k -b -o cat | grep "Apple's panel controller"
     i915 0000:00:02.0: [drm] PSR on Apple's panel controller, with its vendor writes (apple_psr=-1)
