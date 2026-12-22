@@ -111,7 +111,7 @@ report it (see "Report a result").
 
 DKMS builds the driver again for every new kernel. The driver differs
 between kernel series (7.0, 7.3, ...), so the package carries one patch
-per series, for 7.0 and 7.3 so far:
+per series, for 7.0, 7.3 and 7.4 so far:
 
 - A new kernel of a series the package has (7.3.7 after 7.3.6) gets the
   driver. On Arch/CachyOS the driver's sources come with the package
@@ -119,7 +119,7 @@ per series, for 7.0 and 7.3 so far:
   interface to the graphics driver (`include/drm/intel`) is still the
   one they were written for, and refuses the build if not; that kernel
   then runs with its own driver, PSR off.
-- A kernel of a new series (7.4) gets no build: DKMS reports the
+- A kernel of a new series (7.5) gets no build: DKMS reports the
   failure, and that kernel runs with its own driver, PSR off, until a
   release of this package adds the series.
 
@@ -152,9 +152,10 @@ Nothing else changes in either case.
 | part | what it does |
 |---|---|
 | `patches/7.3.patch` | the change for kernel 7.3 (mainline 7.3.6): `display/intel_psr.c` lifts the no-PSR quirk for Apple's panel controller on the MacBookPro14,3 and makes the two writes, `display/intel_display_types.h` two flags; with a description at the top |
+| `patches/7.4.patch` | the same change for kernel 7.4 (mainline 7.4) |
 | `patches/7.0.patch` | the same change for kernel 7.0 (Ubuntu 26.04's 7.0.0-44) |
 | `dkms.conf`, `packaging/dkms/dkmsPrepare` | the DKMS build: the kernel's own `drivers/gpu/drm/i915` and `drivers/platform/x86/intel_ips.h`, the patch of the kernel's series applied, the trace headers pointed at their own directory so that the driver builds against the kernel's headers package; on Ubuntu from `linux-source`, elsewhere from the copy below. A kernel series without a patch is refused |
-| `packaging/dkms/kernel/7.3.6` | mainline 7.3.6's `drivers/gpu/drm/i915`, `drivers/platform/x86/intel_ips.h` and `include/drm/intel`, for distributions without a kernel source package; a kernel whose `include/drm/intel` differs is refused |
+| `packaging/dkms/kernel/7.3.6`, `packaging/dkms/kernel/7.4.0` | mainline 7.3.6's and 7.4's `drivers/gpu/drm/i915`, `drivers/platform/x86/intel_ips.h` and `include/drm/intel`, for distributions without a kernel source package; a kernel whose `include/drm/intel` differs is refused |
 | `packaging/dkms/vendorKernel` | adds such a copy for another kernel version, from kernel.org |
 | `packaging/arch/PKGBUILD` | the package for Arch and CachyOS |
 | `packaging/debian/buildDeb` | the package for Ubuntu and Kubuntu, built with `dpkg-deb`; it rebuilds the initramfs, which carries `i915` there |
